@@ -139,25 +139,8 @@
   :custom
   (vertico-cycle t) ;; Cycle through candidates
   (vertico-resize t)
-  (vertico-sort-function #'regolith/vertico-sort-prefix-first)
   :init
-  (vertico-mode)
-  :config
-  (defun regolith/vertico-sort-prefix-first (candidates)
-    "Sort CANDIDATES with those starting with the current input first.
-Within each group, use Vertico's history/length/alphabetical order.
-For file names, only the last path component is considered."
-    (let* ((input (minibuffer-contents-no-properties))
-           (input (if minibuffer-completing-file-name
-                      (file-name-nondirectory input)
-                    input))
-           (sorted (vertico-sort-history-length-alpha candidates)))
-      (if (string-empty-p input)
-          sorted
-        (let ((prefixp (lambda (c)
-                         (string-prefix-p input c completion-ignore-case))))
-          (nconc (seq-filter prefixp sorted)
-                 (seq-remove prefixp sorted)))))))
+  (vertico-mode))
 
 ;; Vertico directory extension: makes DEL/Backspace behave like ido (go up dir),
 ;; provides tidy behaviour and entry for RET on directories.
@@ -195,7 +178,7 @@ For file names, only the last path component is considered."
   ;;
   ;; Is this duplicating what's above?
   (vertico-multiform-commands
-   '((consult-buffer    flat))) ; category is multi-category
+   '((consult-buffer flat))) ; category is multi-category
   :config
   (vertico-multiform-mode))
 
@@ -373,25 +356,23 @@ For file names, only the last path component is considered."
       ("x" "TeX / LaTeX"          cape-tex)
       ("r" "RFC 1345 Mnemonics"   cape-rfc1345)]]))
 
-(use-package orderless
+(use-package hotfuzz
   :ensure t
   :custom
-  (completion-styles '(orderless-with-prefix basic))
+  (completion-styles '(hotfuzz basic))
   (completion-category-defaults nil) ; don't let per-category defaults bypass our style
-  ;; Line and location searches should match contiguous text, not flex matches.
-  (completion-category-overrides '((consult-location (styles orderless basic))))
+  (completion-category-overrides nil)
   (completion-ignore-case t)
   (read-buffer-completion-ignore-case t)
   (read-file-name-completion-ignore-case t)
-
   :config
-  ;; Custom style using orderless matching, with flex so that typed
-  ;; letters match anywhere in order.  The macro is only available
-  ;; once orderless is loaded, hence :config rather than :init.
-  (orderless-define-completion-style orderless-with-prefix
-    (orderless-matching-styles '(orderless-literal orderless-flex orderless-initialism orderless-regexp))))
-
-;; Emacs 31: partial-completion behaves like substring
+  (when (fboundp 'hotfuzz--filter-c)
+    (defun regolith/hotfuzz-filter-without-buffer-debugger (function &rest args)
+      "Call FUNCTION with ARGS without debugging Hotfuzz's buffer-size probes."
+      (let ((debug-ignored-errors (cons 'memory-buffer-too-small debug-ignored-errors)))
+        (apply function args)))
+    (advice-add 'hotfuzz--filter-c :around
+                #'regolith/hotfuzz-filter-without-buffer-debugger)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
