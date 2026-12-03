@@ -138,6 +138,7 @@
   ;; 6. Map the two different keys into your project-prefix-map
   (:map project-prefix-map
         ;; ("g" . project-find-regexp)      ; Default (Uses fast ripgrep if available)
+        ("s" . eat-project)
         ("G" . regolith/project-git-grep)))    ; Explicit (Forces git grep)
 
 (use-package xref
