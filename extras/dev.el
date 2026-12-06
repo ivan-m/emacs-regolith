@@ -548,16 +548,107 @@ prevent network latency issues."
 (use-package eglot
   :ensure nil
 
-  ;; Configure hooks to automatically turn-on eglot for selected modes
-  ;; :hook
-  ;; (((python-mode ruby-mode elixir-mode) . eglot-ensure))
-
   :custom
   (eglot-send-changes-idle-time 0.1)
   (eglot-extend-to-xref t)              ; activate Eglot in referenced non-project files
   (eglot-autoshutdown t)                ; automatically shutdown server when last buffer is closed
 
   :config
+  (defvar-local regolith/eglot-disabled nil
+    "Non-nil disables Eglot in this buffer.
+For example, set ((nil . ((regolith/eglot-disabled . t)))) in
+.dir-locals.el to disable Eglot throughout a directory.")
+  (put 'regolith/eglot-disabled 'safe-local-variable #'booleanp)
+
+  (defvar-local regolith/eglot-local-variables-ready nil
+    "Non-nil after local variables have been applied in this buffer.")
+
+  (defun regolith/eglot-server-available-p ()
+    "Return non-nil if the configured Eglot server executable is available."
+    ;; Use Eglot's private resolver to respect derived modes and contact functions.
+    (when (cdr (eglot--lookup-mode major-mode))
+      (let* ((contact
+              (condition-case err
+                  (nth 3 (eglot--guess-contact))
+                (error
+                 ;; `eglot-alternatives' signals an ordinary error when none
+                 ;; of its programs exist, rather than returning nil.
+                 (unless (and (eq (car err) 'error)
+                              (stringp (cadr err))
+                              (string-match-p
+                               "\\`None of .* are valid executables\\'"
+                               (cadr err)))
+                   (message "Eglot server lookup failed: %s"
+                            (error-message-string err)))
+                 nil)))
+             (program (and (consp contact)
+                           (stringp (car contact))
+                           ;; A host and port are not a program to execute.
+                           (not (numberp (cadr contact)))
+                           (car contact))))
+        (and program (executable-find program (file-remote-p default-directory))))))
+
+  (defun regolith/eglot-clear-ensure-pending ()
+    "Allow another automatic Eglot startup attempt."
+    (remove-hook 'post-command-hook #'regolith/eglot-clear-ensure-pending t))
+
+  (defun regolith/eglot-ensure-if-available ()
+    "Start Eglot after local variables and the buffer environment are ready."
+    (when (and buffer-file-name
+               regolith/eglot-local-variables-ready
+               (not regolith/eglot-disabled)
+               (not (memq #'regolith/eglot-clear-ensure-pending post-command-hook))
+               (not (eglot-managed-p))
+               (not (and (bound-and-true-p envrc-mode)
+                         (or envrc--running
+                             (memq envrc--status '(error denied)))))
+               (regolith/eglot-server-available-p))
+      (eglot-ensure)
+      (add-hook 'post-command-hook #'regolith/eglot-clear-ensure-pending 'append t)))
+
+  (defun regolith/eglot-after-local-variables ()
+    "Try Eglot after directory and file local variables have been applied."
+    (setq regolith/eglot-local-variables-ready t)
+    (when (and regolith/eglot-disabled (eglot-managed-p))
+      (eglot--signal-textDocument/didClose)
+      (eglot--managed-mode -1))
+    ;; Globalized envrc starts after local variables during mode setup.
+    (unless (and (bound-and-true-p envrc-global-mode)
+                 (not (bound-and-true-p envrc-mode)))
+      (regolith/eglot-ensure-if-available)))
+
+  ;; Eglot can attach an existing project server without calling `eglot-ensure'.
+  ;;
+  ;; This can occur when you start a server in a buffer, then it might
+  ;; try to attach to other buffers in the same project even if we
+  ;; didn't call `eglot-ensure' in those buffers.
+  (defun regolith/eglot-activate-unless-disabled (activate &rest args)
+    "Call ACTIVATE with ARGS unless Eglot is disabled in this buffer."
+    (unless regolith/eglot-disabled
+      (apply activate args)))
+  (advice-add 'eglot--maybe-activate-editing-mode :around
+              #'regolith/eglot-activate-unless-disabled)
+
+  (defun regolith/eglot-setup ()
+    "Arrange automatic Eglot startup for this programming buffer."
+    (add-hook 'hack-local-variables-hook #'regolith/eglot-after-local-variables
+              'append t)
+    (add-hook 'after-change-major-mode-hook #'regolith/eglot-ensure-if-available
+              'append t))
+  (add-hook 'prog-mode-hook #'regolith/eglot-setup)
+
+  (defun regolith/eglot-after-envrc-apply (buffer result)
+    "Try Eglot in BUFFER after envrc finishes applying RESULT."
+    (unless (eq result 'running)
+      (when (buffer-live-p buffer)
+        (with-current-buffer buffer
+          (regolith/eglot-ensure-if-available)))))
+
+  ;; Envrc has no environment-updated hook.  This relies on its private API;
+  ;; https://blog.tjll.net/asynchronous-emacs-direnv-devshells/
+  (with-eval-after-load 'envrc
+    (advice-add 'envrc--apply :after #'regolith/eglot-after-envrc-apply))
+
   (fset #'jsonrpc--log-event #'ignore)  ; massive perf boost---don't log every event
   ;; Sometimes you need to tell Eglot where to find the language server
   ;; (add-to-list 'eglot-server-programs
@@ -633,6 +724,8 @@ prevent network latency issues."
 (use-package envrc
   :ensure t
   :custom
+  ;; Be asynchronous to avoid blocking Emacs when evaluating Nix
+  ;; expressions in .envrc files.
   (envrc-async t)
   :bind
   (:map envrc-mode-map
