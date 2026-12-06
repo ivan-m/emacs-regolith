@@ -346,6 +346,14 @@ prevent network latency issues."
   haskell-doc-mode
   :custom
   (haskell-completing-read-function 'completing-read)
+  :hook
+  ((haskell-mode . haskell-decl-scan-mode)
+   (haskell-mode . haskell-doc-mode))
+  :config
+  ;; Don't use interactive functionality
+  (remove-hook 'haskell-mode-hook 'interactive-haskell-mode)
+  ;; Remove the entire C-c prefix map so global and minor-mode (Eglot) keys shine through
+  (keymap-unset haskell-mode-map "C-c" 'remove)
   :mode
   ("\\.hs\\'" . haskell-mode)
   ("\\.lhs\\'" . literate-haskell-mode))
