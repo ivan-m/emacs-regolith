@@ -44,6 +44,15 @@
   :hook
   ((prog-mode . hl-todo-mode)))
 
+(use-package indent-bars
+  :ensure t
+  :custom
+  (indent-bars-treesit-support t)
+  ;; Avoid issues with trailing whitespaces being shown
+  (indent-bars-display-on-blank-lines nil)
+  :hook
+  ((prog-mode . indent-bars-mode)))
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;
 ;;;   Built-in config for developers
