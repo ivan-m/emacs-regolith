@@ -943,7 +943,7 @@ An empty purpose keeps `agent-shell' buffer naming unchanged."
     (sleek-modeline-register-segment 'agent-shell-attention
                                      :fn 'regolith/sleek-modeline-agent-shell-attention-segment
                                      :side 'left
-                                     :priority 1
+                                     :before 'project
                                      :separator t)
     (sleek-modeline-refresh))
   (agent-shell-attention-mode 1))

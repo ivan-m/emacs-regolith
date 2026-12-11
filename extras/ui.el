@@ -194,14 +194,8 @@
   :ensure t
   :if (and (display-graphic-p) (system-type-is-gnu)))
 
-;; TODO: can we somehow use the extension mechanism to use minions here still?
-;;
-;; Also look into why the major mode name seems rather boring/plain
-;; and doesn't have the extra stuff (e.g. /l that Emacs Lisp mode has)
-;; that the default mode line shows.
-;;
-;; Help on hover keeps talking about the legacy mouse behaviour, which
-;; I've disabled above...
+;; TODO: can we get major mode name seems to have extra stuff (e.g. /l
+;; that Emacs Lisp mode has) that the default mode line shows.
 (use-package sleek-modeline
   :ensure t
   :after minions
@@ -209,6 +203,8 @@
   :custom
   (sleek-modeline-size 'medium)
   (sleek-modeline-suppress-default-mouse nil) ;; Use Emacs mouse menus
+  (sleek-modeline-encoding-hide-utf-8 t) ;; If it's UTF-8, don't show it (most files are UTF-8)
+  (sleek-modeline-encoding-hide-undecided t) ;; If you can't tell the encoding, don't say anything
   :config
   (defun regolith/sleek-modeline-minions-segment ()
     "Return Minions' minor-mode menu for the mode line."
@@ -222,17 +218,19 @@
   (sleek-modeline-register-segment 'minions
                                    :fn 'regolith/sleek-modeline-minions-segment
                                    :side 'right
-                                   :priority 50
-                                   :separator nil) ;; separator will appear on RHS, not LHS
+                                   :after 'major-mode
+                                   :separator nil) ;; No need for a separator on the far right
   (sleek-modeline-mode 1))
 
 ;; Get nice header lines with filename and imenu path.
-;;
-;; Might even be worth considering replacing sleek-modeline with
-;; breadcrumb to avoid the extra dependency, but sleek-modeline is
-;; more featureful and has a better look and feel.
 (use-package breadcrumb
   :ensure t
   :if (display-graphic-p)
+  ;; :custom
+  ;; (header-line-format
+  ;;  (let ((x (cl-remove-if
+  ;;            #'seq-empty-p (mapcar #'funcall
+  ;;                                  '(breadcrumb-project-crumbs breadcrumb-imenu-crumbs)))))
+  ;;    (mapconcat #'identity x (propertize " : " 'face 'bc-face))))
   :config
   (breadcrumb-mode 1))
